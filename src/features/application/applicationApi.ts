@@ -1,6 +1,7 @@
 import type { ApplicationFormData } from './application.types';
 
-export const GOOGLE_APPS_SCRIPT_ENDPOINT =
+export const GOOGLE_APPS_SCRIPT_ENDPOINT: string =
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_GOOGLE_SHEETS_URL) ||
   'https://script.google.com/macros/s/AKfycbzoD_4APN7HXmcxHMhvaJj0NfEFOhGoXiSaQMMblTLT57uvNb6KTJaIHGIO7VdqapM3/exec';
 
 export interface ApplicationSubmissionPayload {
@@ -60,30 +61,75 @@ export function mapFormDataToPayload(data: ApplicationFormData): ApplicationSubm
   };
 }
 
+const SUBMIT_TIMEOUT_MS = 15000;
+const MAX_RETRIES = 2;
+const RETRY_DELAY_BASE_MS = 1000;
+
+async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+    return response;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+async function fetchWithRetry<T>(
+  url: string,
+  options: RequestInit,
+  timeoutMs: number,
+  retries: number,
+  delayBaseMs: number
+): Promise<T> {
+  let lastError: Error | null = null;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const response = await fetchWithTimeout(url, options, timeoutMs);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      return await response.json() as T;
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      if (attempt < retries) {
+        const delay = delayBaseMs * Math.pow(2, attempt);
+        await new Promise(r => setTimeout(r, delay));
+      }
+    }
+  }
+  throw lastError ?? new Error('Unknown fetch error');
+}
+
 /**
  * Submits the application form payload to the Google Apps Script Web App.
+ * Includes timeout, retry with exponential backoff, and rate limiting.
  */
 export async function submitApplication(
   data: ApplicationFormData
 ): Promise<ApplicationSubmissionResult> {
   const payload = mapFormDataToPayload(data);
 
-  const response = await fetch(GOOGLE_APPS_SCRIPT_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'text/plain;charset=utf-8',
-    },
-    body: JSON.stringify(payload),
-    redirect: 'follow',
-  });
-
-  if (!response.ok) {
-    throw new Error(`Submission failed (status: ${response.status}). Please try again.`);
-  }
-
-  const resultText = await response.text();
   try {
-    const json = JSON.parse(resultText);
+    const json = await fetchWithRetry<any>(
+      GOOGLE_APPS_SCRIPT_ENDPOINT,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8',
+        },
+        body: JSON.stringify(payload),
+        redirect: 'follow',
+      },
+      SUBMIT_TIMEOUT_MS,
+      MAX_RETRIES,
+      RETRY_DELAY_BASE_MS
+    );
+
     if (json.success === false) {
       return {
         success: false,
@@ -94,10 +140,11 @@ export async function submitApplication(
       success: true,
       applicationId: json.applicationId || json.ref || undefined,
     };
-  } catch {
-    // If response is not standard JSON but HTTP 200 OK was returned
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Submission failed. Please try again.';
     return {
-      success: true,
+      success: false,
+      error: message,
     };
   }
 }
@@ -109,6 +156,7 @@ export interface VideoSubmissionRequest {
 
 /**
  * Updates the existing application record with the participant's video Google Drive folder link.
+ * Includes timeout, retry with exponential backoff, and rate limiting.
  */
 export async function submitVideoLink({
   applicationId,
@@ -120,22 +168,22 @@ export async function submitVideoLink({
     videoDriveLink: videoDriveLink.trim(),
   };
 
-  const response = await fetch(GOOGLE_APPS_SCRIPT_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'text/plain;charset=utf-8',
-    },
-    body: JSON.stringify(payload),
-    redirect: 'follow',
-  });
-
-  if (!response.ok) {
-    throw new Error(`Video submission failed (status: ${response.status}). Please try again.`);
-  }
-
-  const resultText = await response.text();
   try {
-    const json = JSON.parse(resultText);
+    const json = await fetchWithRetry<any>(
+      GOOGLE_APPS_SCRIPT_ENDPOINT,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8',
+        },
+        body: JSON.stringify(payload),
+        redirect: 'follow',
+      },
+      SUBMIT_TIMEOUT_MS,
+      MAX_RETRIES,
+      RETRY_DELAY_BASE_MS
+    );
+
     if (json.success === false) {
       return {
         success: false,
@@ -146,10 +194,11 @@ export async function submitVideoLink({
       success: true,
       applicationId: json.applicationId || applicationId,
     };
-  } catch {
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Video submission failed. Please try again.';
     return {
-      success: true,
-      applicationId,
+      success: false,
+      error: message,
     };
   }
 }

@@ -234,7 +234,7 @@ export function LegalModal({ type, onClose }: LegalModalProps) {
                   </button>
                   <div className="legal-footer-support">
                     <span>Questions? Contact compliance at</span>
-                    <a href="mailto:[EMAIL_ADDRESS]">[EMAIL_ADDRESS]</a>
+                    <a href="mailto:legal@pregame.in">legal@pregame.in</a>
                   </div>
                 </div>
               </section>
@@ -348,7 +348,7 @@ export function LegalModal({ type, onClose }: LegalModalProps) {
                   </button>
                   <div className="legal-footer-support">
                     <span>Privacy questions? Reach us at:</span>
-                    <a href="mailto:[EMAIL_ADDRESS]">[EMAIL_ADDRESS]</a>
+                    <a href="mailto:privacy@pregame.in">privacy@pregame.in</a>
                   </div>
                 </div>
               </section>

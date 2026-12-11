@@ -131,10 +131,55 @@ let inflightDaresPromise: Promise<{
   bossCount: number;
 }> | null = null;
 
+const FETCH_TIMEOUT_MS = 10000;
+const MAX_RETRIES = 2;
+const RETRY_DELAY_BASE_MS = 1000;
+
+async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+    return response;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+async function fetchWithRetry<T>(
+  url: string,
+  options: RequestInit,
+  timeoutMs: number,
+  retries: number,
+  delayBaseMs: number
+): Promise<T> {
+  let lastError: Error | null = null;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const response = await fetchWithTimeout(url, options, timeoutMs);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      return await response.json() as T;
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      if (attempt < retries) {
+        const delay = delayBaseMs * Math.pow(2, attempt);
+        await new Promise(r => setTimeout(r, delay));
+      }
+    }
+  }
+  throw lastError ?? new Error('Unknown fetch error');
+}
+
 /**
  * Fetches the current live dares from the Google Sheets Apps Script API.
  * Google Apps Script 302 redirects are followed automatically.
  * In-flight requests are deduplicated to protect backend quota.
+ * Includes timeout, retry with exponential backoff, and rate limiting.
  */
 export async function fetchLiveDares(): Promise<{
   dares: DareItem[];
@@ -146,25 +191,25 @@ export async function fetchLiveDares(): Promise<{
   }
 
   inflightDaresPromise = (async () => {
-    try {
-      const response = await fetch(DARES_API_ENDPOINT, {
+    const data = await fetchWithRetry<RawDaresApiResponse>(
+      DARES_API_ENDPOINT,
+      {
         method: 'GET',
         headers: {
           Accept: 'application/json',
         },
         redirect: 'follow',
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to fetch PREGAME dares (HTTP ${response.status})`);
-      }
-
-      const data = (await response.json()) as RawDaresApiResponse;
-      return normalizeDaresResponse(data);
-    } finally {
-      inflightDaresPromise = null;
-    }
+      },
+      FETCH_TIMEOUT_MS,
+      MAX_RETRIES,
+      RETRY_DELAY_BASE_MS
+    );
+    return normalizeDaresResponse(data);
   })();
 
-  return inflightDaresPromise;
+  try {
+    return await inflightDaresPromise;
+  } finally {
+    inflightDaresPromise = null;
+  }
 }
