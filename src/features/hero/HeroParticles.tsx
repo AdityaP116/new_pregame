@@ -7,341 +7,130 @@ import {
 import * as THREE from 'three';
 
 import { useExperienceStore } from '../../store/useExperienceStore';
+import { useDeviceClass } from '../../hooks/useDeviceClass';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 const DESKTOP_PARTICLE_COUNT = 220;
 const MOBILE_PARTICLE_COUNT = 60;
 
-type ParticleData = {
-  x: number;
-  y: number;
-  z: number;
-  vx: number;
-  vy: number;
-  vz: number;
+interface ParticleData {
+  position: THREE.Vector3;
+  velocity: THREE.Vector3;
   phase: number;
   size: number;
   red: boolean;
-};
+}
 
 export function HeroParticles() {
-  const pointsRef =
-    useRef<THREE.Points>(null);
+  const deviceClass = useDeviceClass();
+  const isMobile = deviceClass === 'mobile';
+  const count = isMobile ? MOBILE_PARTICLE_COUNT : DESKTOP_PARTICLE_COUNT;
+  const reducedMotion = useReducedMotion();
 
-  const particleData =
-    useMemo<ParticleData[]>(() => {
-      const count =
-        window.innerWidth <= 768
-          ? MOBILE_PARTICLE_COUNT
-          : DESKTOP_PARTICLE_COUNT;
+  const pointsRef = useRef<THREE.InstancedMesh>(null);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
 
-      const particles: ParticleData[] = [];
+  const particleData = useMemo<ParticleData[]>(() => {
+    const particles: ParticleData[] = [];
 
-      for (let i = 0; i < count; i += 1) {
-        /*
-         * Keep the title/logo region relatively open.
-         */
-        let x =
-          THREE.MathUtils.randFloat(
-            -8,
-            8,
-          );
+    for (let i = 0; i < count; i += 1) {
+      /*
+       * Keep the title/logo region relatively open.
+       */
+      let x = THREE.MathUtils.randFloat(-8, 8);
 
-        if (
-          Math.abs(x) < 2.5
-        ) {
-          x =
-            x < 0
-              ? THREE.MathUtils.randFloat(
-                  -8,
-                  -3,
-                )
-              : THREE.MathUtils.randFloat(
-                  3,
-                  8,
-                );
-        }
-
-        particles.push({
-          x,
-
-          y:
-            THREE.MathUtils.randFloat(
-              -12.0,
-              7.5,
-            ),
-
-          z:
-            THREE.MathUtils.randFloat(
-              -4.5,
-              1.5,
-            ),
-
-          vx:
-            THREE.MathUtils.randFloat(
-              -0.003,
-              0.003,
-            ),
-
-          vy:
-            THREE.MathUtils.randFloat(
-              0.002,
-              0.008,
-            ),
-
-          vz:
-            THREE.MathUtils.randFloat(
-              -0.0015,
-              0.0015,
-            ),
-
-          phase:
-            Math.random() *
-            Math.PI *
-            2,
-
-          size:
-            THREE.MathUtils.randFloat(
-              1.8,
-              4.2,
-            ),
-
-          red:
-            Math.random() < 0.07,
-        });
+      if (Math.abs(x) < 2.5) {
+        x = x < 0
+          ? THREE.MathUtils.randFloat(-8, -3)
+          : THREE.MathUtils.randFloat(3, 8);
       }
 
-      return particles;
-    }, []);
-
-  const geometry =
-    useMemo(() => {
-      const positions =
-        new Float32Array(
-          particleData.length * 3,
-        );
-
-      const colors =
-        new Float32Array(
-          particleData.length * 3,
-        );
-
-      const sizes =
-        new Float32Array(
-          particleData.length,
-        );
-
-      particleData.forEach(
-        (particle, index) => {
-          const offset =
-            index * 3;
-
-          positions[offset] =
-            particle.x;
-
-          positions[offset + 1] =
-            particle.y;
-
-          positions[offset + 2] =
-            particle.z;
-
-          sizes[index] =
-            particle.size;
-
-          if (particle.red) {
-            colors[offset] =
-              1.0;
-
-            colors[offset + 1] =
-              0.12;
-
-            colors[offset + 2] =
-              0.07;
-          } else {
-            const brightness =
-              THREE.MathUtils.randFloat(
-                0.65,
-                1.0,
-              );
-
-            colors[offset] =
-              brightness;
-
-            colors[offset + 1] =
-              brightness;
-
-            colors[offset + 2] =
-              brightness *
-              0.96;
-          }
-        },
-      );
-
-      geometry:
-      undefined;
-
-      const buffer =
-        new THREE.BufferGeometry();
-
-      buffer.setAttribute(
-        'position',
-        new THREE.BufferAttribute(
-          positions,
-          3,
+      particles.push({
+        position: new THREE.Vector3(
+          x,
+          THREE.MathUtils.randFloat(-12.0, 7.5),
+          THREE.MathUtils.randFloat(-4.5, 1.5)
         ),
-      );
-
-      buffer.setAttribute(
-        'color',
-        new THREE.BufferAttribute(
-          colors,
-          3,
+        velocity: new THREE.Vector3(
+          THREE.MathUtils.randFloat(-0.003, 0.003),
+          THREE.MathUtils.randFloat(0.002, 0.008),
+          THREE.MathUtils.randFloat(-0.0015, 0.0015)
         ),
-      );
+        phase: Math.random() * Math.PI * 2,
+        size: THREE.MathUtils.randFloat(1.8, 4.2),
+        red: Math.random() < 0.07,
+      });
+    }
 
-      buffer.setAttribute(
-        'aSize',
-        new THREE.BufferAttribute(
-          sizes,
-          1,
-        ),
-      );
+    return particles;
+  }, [count, isMobile]);
 
-      return buffer;
-    }, [particleData]);
+  const geometry = useMemo(() => {
+    // Simple point geometry - a small quad for each particle
+    const geo = new THREE.PlaneGeometry(1, 1, 1, 1);
+    return geo;
+  }, []);
 
-  const material =
-    useMemo(
-      () =>
-        new THREE.ShaderMaterial({
-          transparent: true,
+  const material = useMemo(() => {
+    return new THREE.MeshBasicMaterial({
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      blending: THREE.AdditiveBlending,
+      vertexColors: true,
+      side: THREE.DoubleSide,
+    });
+  }, []);
 
-          depthWrite: false,
+  const colors = useMemo(() => {
+    const colorArray = new Float32Array(count * 3);
+    const color = new THREE.Color();
+    
+    particleData.forEach((particle, index) => {
+      const offset = index * 3;
+      if (particle.red) {
+        color.setRGB(1.0, 0.12, 0.07);
+      } else {
+        const brightness = THREE.MathUtils.randFloat(0.65, 1.0);
+        color.setRGB(brightness, brightness, brightness * 0.96);
+      }
+      colorArray[offset] = color.r;
+      colorArray[offset + 1] = color.g;
+      colorArray[offset + 2] = color.b;
+    });
+    
+    return colorArray;
+  }, [particleData, count]);
 
-          /*
-           * Prevent the dark environment from completely
-           * hiding the atmospheric particles.
-           */
-          depthTest: false,
+  const sizes = useMemo(() => {
+    const sizeArray = new Float32Array(count);
+    particleData.forEach((particle, index) => {
+      sizeArray[index] = particle.size;
+    });
+    return sizeArray;
+  }, [particleData, count]);
 
-          vertexColors: true,
-
-          blending:
-            THREE.AdditiveBlending,
-
-          uniforms: {
-            uPixelRatio: {
-              value:
-                Math.min(
-                  window.devicePixelRatio,
-                  2,
-                ),
-            },
-
-            uOpacity: {
-              value: 0.78,
-            },
-          },
-
-          vertexShader: `
-            attribute float aSize;
-
-            varying vec3 vColor;
-
-            uniform float uPixelRatio;
-
-            void main() {
-              vColor = color;
-
-              vec4 mvPosition =
-                modelViewMatrix *
-                vec4(position, 1.0);
-
-              float depth =
-                max(
-                  1.0,
-                  -mvPosition.z
-                );
-
-              gl_PointSize =
-                aSize *
-                uPixelRatio *
-                (
-                  18.0 /
-                  depth
-                );
-
-              gl_PointSize =
-                clamp(
-                  gl_PointSize,
-                  1.8,
-                  8.0
-                );
-
-              gl_Position =
-                projectionMatrix *
-                mvPosition;
-            }
-          `,
-
-          fragmentShader: `
-            varying vec3 vColor;
-
-            uniform float uOpacity;
-
-            void main() {
-              vec2 uv =
-                gl_PointCoord -
-                vec2(0.5);
-
-              float distance =
-                length(uv);
-
-              /*
-               * Soft atmospheric particle.
-               */
-              float outer =
-                smoothstep(
-                  0.52,
-                  0.0,
-                  distance
-                );
-
-              float core =
-                smoothstep(
-                  0.20,
-                  0.0,
-                  distance
-                );
-
-              float alpha =
-                outer *
-                (
-                  0.58 +
-                  core * 0.42
-                ) *
-                uOpacity;
-
-              gl_FragColor =
-                vec4(
-                  vColor *
-                  (
-                    0.82 +
-                    core * 0.65
-                  ),
-                  alpha
-                );
-            }
-          `,
-        }),
-      [],
-    );
+  // Initialize InstancedMesh
+  useEffect(() => {
+    if (!pointsRef.current) return;
+    
+    const mesh = pointsRef.current;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(colors, 3);
+    
+    // Set initial matrices
+    particleData.forEach((particle, index) => {
+      dummy.position.copy(particle.position);
+      dummy.scale.setScalar(particle.size);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(index, dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.instanceColor!.needsUpdate = true;
+  }, [particleData, count, colors]);
 
   const wasRendered = useRef(true);
-  const frameCount = useRef(0);
-  const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
-  const isActive = useRef(
-    useExperienceStore.getState().activeSceneIndex <= 2
-  );
+  const isActive = useRef(false);
 
   useEffect(() => {
     return useExperienceStore.subscribe((state) => {
@@ -350,8 +139,10 @@ export function HeroParticles() {
   }, []);
 
   useFrame((state, delta) => {
-    const points =
-      pointsRef.current;
+    // Respect prefers-reduced-motion
+    if (reducedMotion) return;
+
+    const points = pointsRef.current;
 
     if (!points) {
       return;
@@ -367,132 +158,67 @@ export function HeroParticles() {
     const dt = wasRendered.current ? delta : 100;
     wasRendered.current = true;
 
-    const time =
-      state.clock.getElapsedTime();
-
-    const scrollProgress =
-      useExperienceStore.getState()
-        .scrollProgress;
-
-    const position =
-      geometry.getAttribute(
-        'position',
-      ) as THREE.BufferAttribute;
-
+    const time = state.clock.getElapsedTime();
     const speedMult = isMobile ? 2.0 : 1.0;
 
-    const count = particleData.length;
     const t25 = time * 0.25;
     const t35 = time * 0.35;
 
-    for (let index = 0; index < count; index += 1) {
-      const particle = particleData[index];
-      particle.x +=
-        (particle.vx +
-        Math.sin(
-          t25 +
-          particle.phase,
-        ) *
-          0.0007) * speedMult;
+    // Update particle positions and matrices
+    particleData.forEach((particle, index) => {
+      particle.position.x +=
+        (particle.velocity.x +
+          Math.sin(t25 + particle.phase) * 0.0007) * speedMult;
 
-      particle.y +=
-        (particle.vy +
-        Math.sin(
-          t35 +
-          particle.phase,
-        ) *
-          0.0012) * speedMult;
+      particle.position.y +=
+        (particle.velocity.y +
+          Math.cos(t35 + particle.phase) * 0.0005) * speedMult;
 
-      particle.z +=
-        particle.vz;
+      particle.position.z += particle.velocity.z * speedMult;
 
-      /*
-       * Slow upward drift wrapping across full spatial flight path down to Villa Party level.
-       */
-      if (
-        particle.y > 8.5
-      ) {
-        particle.y = -23.5;
-
-        particle.x =
-          THREE.MathUtils.randFloat(
-            -8.5,
-            8.5,
-          );
+      // Wrap around vertical bounds
+      if (particle.position.y > 7.5) {
+        particle.position.y = -12.0;
+      } else if (particle.position.y < -12.0) {
+        particle.position.y = 7.5;
       }
 
-      /*
-       * Horizontal recycling.
-       */
-      if (
-        particle.x > 8.5
-      ) {
-        particle.x = -8.5;
+      if (particle.position.x > 8) {
+        particle.position.x = -8;
+      } else if (particle.position.x < -8) {
+        particle.position.x = 8;
       }
 
-      if (
-        particle.x < -8.5
-      ) {
-        particle.x = 8.5;
+      // Calculate dynamic size based on depth (optional perspective effect)
+      const dynamicSize = particle.size;
+
+      // Update instance matrix
+      dummy.position.copy(particle.position);
+      dummy.scale.setScalar(dynamicSize);
+      dummy.rotation.z = Math.sin(time * 0.5 + particle.phase) * 0.1;
+      dummy.updateMatrix();
+      points.setMatrixAt(index, dummy.matrix);
+
+      // Update color (pulsing for red particles)
+      const color = new THREE.Color();
+      if (particle.red) {
+        const pulse = Math.sin(time * 3 + particle.phase) * 0.5 + 0.5;
+        color.setRGB(1.0, 0.12 * pulse, 0.07 * pulse);
+      } else {
+        const brightness = 0.65 + Math.sin(time * 0.7 + particle.phase) * 0.175;
+        color.setRGB(brightness, brightness, brightness * 0.96);
       }
+      points.instanceColor!.setXYZ(index, color.r, color.g, color.b);
+    });
 
-      /*
-       * Depth recycling.
-       */
-      if (
-        particle.z > 2
-      ) {
-        particle.z = -4.8;
-      }
-
-      position.setXYZ(
-        index,
-        particle.x,
-        particle.y,
-        particle.z,
-      );
-    }
-
-    position.needsUpdate = true;
-
-    /*
-     * Very subtle cursor parallax.
-     */
-    const targetRotationY =
-      state.pointer.x * 0.025;
-
-    const targetRotationX =
-      state.pointer.y * 0.014;
-
-    points.rotation.y +=
-      (
-        targetRotationY -
-        points.rotation.y
-      ) * 0.025;
-
-    points.rotation.x +=
-      (
-        targetRotationX -
-        points.rotation.x
-      ) * 0.025;
-
-    /*
-     * Very subtle scroll movement.
-     */
-    points.position.y =
-      THREE.MathUtils.damp(
-        points.position.y,
-        scrollProgress * 0.14,
-        2.0,
-        dt,
-      );
+    points.instanceMatrix.needsUpdate = true;
+    points.instanceColor!.needsUpdate = true;
   });
 
   return (
-    <points
+    <instancedMesh
       ref={pointsRef}
-      geometry={geometry}
-      material={material}
+      args={[geometry, material, count]}
       frustumCulled={false}
       renderOrder={10}
     />

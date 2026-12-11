@@ -4,8 +4,10 @@ import { Vector3, MathUtils } from 'three';
 
 import { useExperienceStore } from '../../store/useExperienceStore';
 import { useDeviceClass } from '../../hooks/useDeviceClass';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 export function HeroCamera() {
+  const reducedMotion = useReducedMotion();
   const { camera } = useThree();
   const deviceClass = useDeviceClass();
   const isMobile = deviceClass === 'mobile';
@@ -19,6 +21,9 @@ export function HeroCamera() {
   const initialized = useRef(false);
 
   useFrame((state, delta) => {
+    // Respect prefers-reduced-motion
+    if (reducedMotion) return;
+
     // Clamp delta to protect against frame rate anomalies or tab suspension
     const dt = Math.min(delta, 1 / 30);
 

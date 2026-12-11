@@ -615,44 +615,10 @@ export function useStoryRunwayScroll(
         window.removeEventListener('pregame-navigate', handlePregameNavigate);
       };
     } else {
-      const DESKTOP_ANIMATION_DURATION = 480;
-
-      const stepDesktop = (now: number) => {
-        const elapsed = now - desktopAnimStartTime;
-        const t = Math.min(1, elapsed / DESKTOP_ANIMATION_DURATION);
-        const ease = 1 - Math.pow(1 - t, 3);
-
-        const prevProgress = desktopCurrentProgress;
-        desktopCurrentProgress =
-          desktopAnimStartProgress +
-          (desktopAnimTargetProgress - desktopAnimStartProgress) * ease;
-
-        const currentVelocity = Math.min(1, Math.abs(desktopCurrentProgress - prevProgress) * 80);
-        update({ normalizedVelocity: currentVelocity });
-
-        if (scrollableDistance > 0) {
-          programmaticScrollUntil = performance.now() + 150;
-          window.scrollTo(0, desktopCurrentProgress * scrollableDistance);
-        }
-
-        if (t < 1) {
-          desktopRafId = requestAnimationFrame(stepDesktop);
-        } else {
-          desktopCurrentProgress = desktopAnimTargetProgress;
-          update({ normalizedVelocity: 0 });
-          if (scrollableDistance > 0) {
-            programmaticScrollUntil = performance.now() + 150;
-            window.scrollTo(0, desktopCurrentProgress * scrollableDistance);
-          }
-          desktopRafId = null;
-          isDesktopAnimating = false;
-          if (!touchpadStreamActive) {
-            touchpadGateLocked = false;
-            touchpadAccumulatorY = 0;
-            touchpadReverseAccumulatorY = 0;
-            touchpadLockedDirection = 0;
-          }
-        }
+      // Lenis handles the animation; stepDesktop is no longer used for animation
+      // but we keep the variable for cleanup compatibility
+      const stepDesktop = () => {
+        // Animation is now handled by Lenis
       };
 
       const animateDesktopTo = (nextIndex: number, immediate = false) => {
@@ -671,7 +637,7 @@ export function useStoryRunwayScroll(
           update({ normalizedVelocity: 0 });
           if (scrollableDistance > 0) {
             programmaticScrollUntil = performance.now() + 150;
-            window.scrollTo(0, targetP * scrollableDistance);
+            lenis?.scrollTo(targetP * scrollableDistance, { duration: 0, lock: false });
           }
           if (!touchpadStreamActive) {
             touchpadGateLocked = false;
@@ -682,11 +648,25 @@ export function useStoryRunwayScroll(
           return;
         }
 
-        desktopAnimStartTime = performance.now();
-        desktopAnimStartProgress = desktopCurrentProgress;
-        desktopAnimTargetProgress = targetP;
         isDesktopAnimating = true;
-        desktopRafId = requestAnimationFrame(stepDesktop);
+        // Use Lenis for smooth scrolling with custom easing (cubic ease-out)
+        lenis?.scrollTo(targetP * scrollableDistance, {
+          duration: 1.2,
+          easing: (t) => 1 - Math.pow(1 - t, 3), // cubic ease-out matching original
+          lock: false,
+          onStart: () => {},
+          onComplete: () => {
+            desktopCurrentProgress = targetP;
+            isDesktopAnimating = false;
+            update({ normalizedVelocity: 0 });
+            if (!touchpadStreamActive) {
+              touchpadGateLocked = false;
+              touchpadAccumulatorY = 0;
+              touchpadReverseAccumulatorY = 0;
+              touchpadLockedDirection = 0;
+            }
+          },
+        });
       };
 
       const handleDesktopWheel = (e: WheelEvent) => {
@@ -873,14 +853,14 @@ export function useStoryRunwayScroll(
           touchpadStreamActive ||
           touchpadGateLocked ||
           performance.now() < programmaticScrollUntil ||
-          isDesktopAnimating ||
-          desktopRafId !== null
+          isDesktopAnimating
         ) {
           return;
         }
 
-        if (scrollableDistance > 0) {
-          const currentScroll = window.scrollY;
+        if (scrollableDistance > 0 && lenis) {
+          // Use Lenis's scroll position instead of window.scrollY
+          const currentScroll = lenis.scroll;
           const rectTop = offsetTop - currentScroll;
           const rawProgress = Math.min(1, Math.max(0, -rectTop / scrollableDistance));
 
@@ -906,7 +886,7 @@ export function useStoryRunwayScroll(
       };
 
       updateLayout();
-      const currentScroll = window.scrollY;
+      const currentScroll = lenis?.scroll ?? window.scrollY;
       if (currentScroll > 0 && scrollableDistance > 0) {
         const rawProgress = Math.min(1, Math.max(0, currentScroll / scrollableDistance));
         let closestIndex = 0;

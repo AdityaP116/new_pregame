@@ -1,4 +1,6 @@
 import { useRef, useEffect, useCallback, useState, lazy, Suspense } from 'react';
+import Lenis from 'lenis';
+import { gsap } from 'gsap';
 import { useStoryRunwayScroll } from '../../hooks/useStoryRunwayScroll';
 import { Navigation } from '../../components/layout/Navigation';
 import { NarrativeLayers } from './narrative/NarrativeLayers';
@@ -24,6 +26,39 @@ export function StoryRunway() {
     window.addEventListener('pregame:hero-copy-ready', handleHeroCopyReady, { once: true });
     return () => window.removeEventListener('pregame:hero-copy-ready', handleHeroCopyReady);
   }, [heroCopyReady]);
+
+  // Initialize Lenis smooth scroll (INV-001, INV-003)
+  useEffect(() => {
+    const lenis = new Lenis({
+      duration: 1.2,
+      smoothWheel: true,
+      wheelMultiplier: 1.0,
+      touchMultiplier: 2.0,
+    });
+
+    // Store Lenis instance globally and in store (INV-001)
+    const setLenis = useExperienceStore.getState().setLenis;
+    setLenis(lenis);
+
+    // Integrate GSAP RAF with Lenis (INV-003)
+    gsap.ticker.add(lenis.raf);
+
+    // Handle Lenis scroll to update story metrics
+    lenis.on('scroll', (e) => {
+      const { setStoryMetrics } = useExperienceStore.getState();
+      setStoryMetrics({
+        scrollProgress: Math.min(1, Math.max(0, e.progress)),
+        scrollVelocity: Math.min(1, Math.max(0, Math.abs(e.velocity) / 2800)),
+      });
+    });
+
+    return () => {
+      gsap.ticker.remove(lenis.raf);
+      lenis.destroy();
+      const setLenis = useExperienceStore.getState().setLenis;
+      setLenis(null);
+    };
+  }, []);
 
   const activeModal = useUIStore((state) => state.activeModal);
   const setActiveModal = useUIStore((state) => state.setActiveModal);

@@ -14,6 +14,7 @@ import * as THREE from 'three';
 
 import { useExperienceStore } from '../../store/useExperienceStore';
 import { useDeviceClass } from '../../hooks/useDeviceClass';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { soundManager } from '../../lib/soundManager';
 
 /*
@@ -366,6 +367,7 @@ function HeroCard({
 }) {
   const deviceClass = useDeviceClass();
   const isMobile = deviceClass === 'mobile';
+  const reducedMotion = useReducedMotion();
 
   const root =
     useRef<THREE.Group>(null);
@@ -480,6 +482,9 @@ function HeroCard({
    */
 
   useFrame((state, delta) => {
+    // Respect prefers-reduced-motion
+    if (reducedMotion) return;
+
     if (!root.current) {
       return;
     }

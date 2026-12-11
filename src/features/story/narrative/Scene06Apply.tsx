@@ -3,6 +3,7 @@ import { useExperienceStore } from '../../../store/useExperienceStore';
 import { useUIStore } from '../../../store/useUIStore';
 import { useDeviceClass } from '../../../hooks/useDeviceClass';
 import { soundManager } from '../../../lib/soundManager';
+import { LiquidVortexCanvas } from '../3d/LiquidVortexCanvas';
 
 /* ==============================================================
  * SCENE 06 — FINAL ENTRANCE / APPLY NOW (DOM NARRATIVE LAYER)
@@ -22,135 +23,12 @@ import { soundManager } from '../../../lib/soundManager';
  *    - Interactive hover & click energy responses (anchored, no jump)
  * 5. Platform Rim Inscription: PLAY ✦ PARTY ✦ PEOPLE ✦ PROGRESS
  * 6. Smooth horizontal entry from RIGHT (+100vw -> 0vw), settling cleanly
- */
+ *  */
 
 const smoothstep = (min: number, max: number, value: number) => {
   const x = Math.max(0, Math.min(1, (value - min) / (max - min)));
   return x * x * (3 - 2 * x);
 };
-
-/* ==============================================================
- * LIQUID VORTEX CANVAS COMPONENT
- * ==============================================================
- * Renders procedural real-time swirling liquid plasma inside the CTA core.
- */
-function LiquidVortexCanvas({
-  isHovered,
-  isClicked,
-  isVisible,
-}: {
-  isHovered: boolean;
-  isClicked: boolean;
-  isVisible: boolean;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-
-  useEffect(() => {
-    if (!isVisible) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    let animationFrameId: number;
-    let time = 0;
-    let frameCount = 0;
-    const isMobileDevice = typeof window !== 'undefined' && window.innerWidth <= 768;
-
-    const render = () => {
-      const width = canvas.width;
-      const height = canvas.height;
-      if (width === 0 || height === 0) return;
-
-      const centerX = width / 2;
-      const centerY = height / 2;
-      const radius = Math.max(centerX, centerY);
-
-      // Speed up slightly on hover/click
-      const speed = isClicked ? 0.048 : isHovered ? 0.026 : 0.014;
-      time += speed;
-
-      // Dark obsidian core clearing
-      ctx.fillStyle = 'rgba(4, 0, 0, 0.25)';
-      ctx.fillRect(0, 0, width, height);
-
-      ctx.save();
-      ctx.globalCompositeOperation = 'screen';
-
-      // Multi-layer swirling vortex arms matching the reference whirlpool effect
-      const armCount = 8;
-      for (let arm = 0; arm < armCount; arm++) {
-        const armOffset = (arm * Math.PI * 2) / armCount;
-
-        ctx.beginPath();
-        for (let r = 12; r < radius * 1.15; r += 6) {
-          const spiralAngle = armOffset + Math.log(r * 0.07 + 1) * 3.2 + time;
-          const wobble = Math.sin(r * 0.08 - time * 2.2) * 8;
-          const px = centerX + Math.cos(spiralAngle) * (r * 1.6 + wobble);
-          const py = centerY + Math.sin(spiralAngle) * (r * 0.48 + wobble * 0.25);
-
-          if (r === 12) {
-            ctx.moveTo(px, py);
-          } else {
-            ctx.lineTo(px, py);
-          }
-        }
-
-        const alpha = (isHovered ? 0.65 : 0.45) + (isClicked ? 0.3 : 0);
-        ctx.strokeStyle = arm % 2 === 0
-          ? `rgba(255, 45, 45, ${alpha})`
-          : `rgba(225, 10, 0, ${alpha * 0.85})`;
-        ctx.lineWidth = arm % 3 === 0 ? 4.0 : 2.2;
-        ctx.stroke();
-      }
-
-      // Bright center accretion disk & fiery plasma core
-      const radialGrad = ctx.createRadialGradient(
-        centerX,
-        centerY,
-        0,
-        centerX,
-        centerY,
-        radius * 0.72,
-      );
-      const centerIntensity = isClicked ? '0.85' : isHovered ? '0.68' : '0.52';
-      radialGrad.addColorStop(0, `rgba(255, 55, 35, ${centerIntensity})`);
-      radialGrad.addColorStop(0.32, 'rgba(235, 12, 0, 0.42)');
-      radialGrad.addColorStop(0.65, 'rgba(140, 0, 0, 0.22)');
-      radialGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-
-      ctx.fillStyle = radialGrad;
-      ctx.fillRect(0, 0, width, height);
-
-      ctx.restore();
-      animationFrameId = requestAnimationFrame(render);
-    };
-
-    render();
-
-    return () => {
-      cancelAnimationFrame(animationFrameId);
-    };
-  }, [isHovered, isClicked, isVisible]);
-
-  return (
-    <canvas
-      ref={canvasRef}
-      width={560}
-      height={130}
-      style={{
-        position: 'absolute',
-        inset: 0,
-        width: '100%',
-        height: '100%',
-        borderRadius: 9999,
-        pointerEvents: 'none',
-        mixBlendMode: 'screen',
-        opacity: 0.95,
-      }}
-    />
-  );
-}
 
 /* ==============================================================
  * SCENE 06 APPLY COMPONENT
@@ -256,276 +134,218 @@ export function Scene06Apply() {
           alignItems: 'center',
           gap: isMobile ? '14px' : 'clamp(14px, 2.4vh, 26px)',
           padding: isMobile ? '12px 14px 28px' : '16px 28px 36px',
-          transform: `translate3d(0px, 0px, 0)`,
-          willChange: 'transform',
         }}
       >
-        {/* ========================================================
-            1. TOP SCENE IDENTIFIER: 🔴 4.1 // THE ENTRANCE
-            ======================================================== */}
+        {/* Scene Identifier */}
         <div
+          className="scene-06-badge"
           style={{
             display: 'inline-flex',
             alignItems: 'center',
-            gap: 9,
-            padding: isMobile ? '4px 12px' : '5px 15px',
-            borderRadius: 9999,
-            background: 'rgba(20, 2, 2, 0.94)',
-            border: '1.5px solid rgba(255, 30, 30, 0.65)',
-            boxShadow: '0 0 16px rgba(225, 6, 0, 0.4)',
+            gap: '8px',
+            padding: '6px 14px',
+            borderRadius: '9999px',
+            background: 'rgba(255, 12, 0, 0.18)',
+            border: '1px solid rgba(255, 20, 20, 0.35)',
+            fontSize: isMobile ? '11px' : '12px',
+            fontWeight: 700,
+            letterSpacing: '0.15em',
+            textTransform: 'uppercase',
+            color: '#ff3d3d',
+            textShadow: '0 0 12px rgba(255, 10, 10, 0.4)',
           }}
         >
-          <span
-            style={{
-              width: 7,
-              height: 7,
-              borderRadius: '50%',
-              background: '#ff1818',
-              boxShadow: '0 0 10px #ff1818',
-            }}
-          />
-          <span
-            style={{
-              fontFamily: 'Arial Narrow, Arial, sans-serif',
-              fontSize: 'clamp(13px, 0.9vw, 14px)',
-              fontWeight: 800,
-              letterSpacing: '0.24em',
-              textTransform: 'uppercase',
-              color: '#ff2828',
-            }}
-          >
-            6 // THE ENTRANCE
-          </span>
+          <span style={{ fontSize: isMobile ? '10px' : '11px' }}>🔴</span>
+          4.1 // THE ENTRANCE
         </div>
 
-        {/* ========================================================
-            2. MAIN EDITORIAL HEADING: ARE YOU READY TO / ENTER?
-            ======================================================== */}
+        {/* Main Heading — ARE YOU READY TO / ENTER? */}
         <h1
           className="scene-06-heading"
           style={{
-            fontSize: isMobile
-              ? 'clamp(36px, 9.4vw, 50px)'
-              : 'clamp(56px, 6.2vw, 92px)',
+            margin: 0,
+            fontSize: isMobile ? 'clamp(28px, 8vw, 52px)' : 'clamp(48px, 5.5vw, 96px)',
+            fontWeight: 900,
+            lineHeight: 1.02,
+            textAlign: 'center',
+            letterSpacing: '-0.02em',
+            color: '#ffffff',
+            textShadow: '0 0 40px rgba(255, 20, 20, 0.35), 0 0 80px rgba(255, 10, 10, 0.18)',
+            fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
           }}
         >
-          ARE YOU READY TO
-          <br />
-          ENTER?
+          <span style={{ display: 'block' }}>ARE YOU READY TO</span>
+          <span style={{ display: 'block', color: '#ff1414', textShadow: '0 0 60px rgba(255, 20, 20, 0.55)' }}>ENTER?</span>
         </h1>
 
-        {/* ========================================================
-            3. SUPPORTING MESSAGE: YOU MADE IT THIS FAR.  NOW PLAY.
-            ======================================================== */}
+        {/* Supporting Message */}
         <p
+          className="scene-06-subtext"
           style={{
             margin: 0,
-            fontFamily: 'Arial, sans-serif',
-            fontSize: 'clamp(11px, 1.0vw, 15px)',
-            fontWeight: 700,
-            letterSpacing: '0.30em',
-            textTransform: 'uppercase',
-            color: '#c8c8c8',
+            fontSize: isMobile ? '15px' : 'clamp(16px, 1.4vw, 20px)',
+            fontWeight: 500,
+            lineHeight: 1.4,
             textAlign: 'center',
+            color: 'rgba(255, 255, 255, 0.72)',
+            letterSpacing: '0.01em',
+            maxWidth: 720,
           }}
         >
-          YOU MADE IT THIS FAR. &nbsp;NOW PLAY.
+          YOU MADE IT THIS FAR.  NOW PLAY.
         </p>
 
-        {/* ========================================================
-            4. HERO LIQUID-GLASS PORTAL CTA
-            ======================================================== */}
+        {/* Hero Portal CTA */}
         <div
+          className="scene-06-cta-wrapper"
           style={{
             position: 'relative',
-            marginTop: isMobile ? 6 : 10,
-            pointerEvents: 'auto',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: isMobile ? '10px' : '12px',
+            marginTop: isMobile ? '6px' : '10px',
           }}
         >
-          {/* Electric Crimson Plasma Filaments / Rim Splatters */}
-          <div className="scene-06-plasma-ring" aria-hidden="true">
-            <svg
-              width="100%"
-              height="100%"
-              viewBox="0 0 740 160"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              style={{ overflow: 'visible' }}
-            >
-              <defs>
-                <filter id="plasmaGlowStrong" x="-30%" y="-30%" width="160%" height="160%">
-                  <feGaussianBlur stdDeviation="5" result="blur" />
-                  <feMerge>
-                    <feMergeNode in="blur" />
-                    <feMergeNode in="SourceGraphic" />
-                  </feMerge>
-                </filter>
-              </defs>
-
-              {/* Main glowing contour electric plasma line */}
-              <path
-                d="M 85,16 C 210,8 530,10 655,16 C 705,20 725,55 725,80 C 725,105 705,140 655,144 C 530,152 210,150 85,144 C 35,140 15,105 15,80 C 15,55 35,20 85,16 Z"
-                stroke="rgba(255, 40, 40, 0.85)"
-                strokeWidth="3.2"
-                filter="url(#plasmaGlowStrong)"
-              />
-              {/* Secondary delicate plasma splatter arcs */}
-              <path
-                d="M 65,28 Q 80,4 105,22 T 180,12 Q 260,4 370,12 T 550,8 Q 640,4 675,30 Q 710,55 718,75 Q 726,105 685,134 Q 625,154 510,148 T 240,150 Q 120,156 60,130 Q 16,105 18,78 Q 20,50 65,28 Z"
-                stroke="rgba(255, 110, 110, 0.55)"
-                strokeWidth="2.0"
-              />
-              {/* Electric liquid flare splashes left rim */}
-              <path
-                d="M 28,52 Q 6,42 2,64 Q -2,86 24,96"
-                stroke="#ff4040"
-                strokeWidth="2.5"
-                filter="url(#plasmaGlowStrong)"
-              />
-              <circle cx="10" cy="44" r="2.5" fill="#ff6060" filter="url(#plasmaGlowStrong)" />
-              <circle cx="18" cy="106" r="2.2" fill="#ff6060" filter="url(#plasmaGlowStrong)" />
-
-              {/* Electric liquid flare splashes right rim */}
-              <path
-                d="M 712,52 Q 734,42 738,64 Q 742,86 716,96"
-                stroke="#ff4040"
-                strokeWidth="2.5"
-                filter="url(#plasmaGlowStrong)"
-              />
-              <circle cx="730" cy="44" r="2.5" fill="#ff6060" filter="url(#plasmaGlowStrong)" />
-              <circle cx="722" cy="106" r="2.2" fill="#ff6060" filter="url(#plasmaGlowStrong)" />
-            </svg>
-          </div>
-
-          {/* Interactive Portal Button Capsule */}
+          {/* CTA Button — Liquid Glass Capsule with Vortex */}
           <button
             type="button"
-            className="scene-06-portal-btn"
-            data-cursor-hover
-            aria-label="Apply Now for PREGAME ₹10,00,000"
-            style={{
-              width: isMobile ? 'calc(90vw - 12px)' : 'clamp(500px, 48vw, 710px)',
-              height: isMobile ? 88 : 'clamp(104px, 12vh, 134px)',
-              padding: isMobile ? '0 24px' : '0 clamp(36px, 3.8vw, 64px)',
-              transform: isClicked ? 'scale(0.985)' : 'scale(1)',
-              transition: 'transform 150ms ease-out',
-            }}
-            onMouseEnter={() => setIsHovered(true)}
-            onMouseLeave={() => setIsHovered(false)}
+            className="scene-06-cta"
             onClick={handleCtaClick}
+            onMouseEnter={() => setIsHovered(true)}
+            onMouseLeave={() => { setIsHovered(false); setIsClicked(false); }}
+            style={{
+              position: 'relative',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: isMobile ? '8px' : '10px',
+              padding: isMobile ? '18px 28px' : '22px 36px',
+              borderRadius: '9999px',
+              background: 'linear-gradient(135deg, rgba(255, 20, 20, 0.12) 0%, rgba(20, 0, 0, 0.45) 100%)',
+              border: '1px solid rgba(255, 20, 20, 0.35)',
+              boxShadow: `
+                0 0 0 1px rgba(255, 20, 20, 0.18) inset,
+                0 0 40px rgba(255, 20, 20, 0.22),
+                0 0 80px rgba(255, 10, 10, 0.12),
+                0 0 120px rgba(255, 5, 5, 0.08)
+              `,
+              cursor: 'pointer',
+              outline: 'none',
+              transition: 'box-shadow 0.18s ease-out, background 0.18s ease-out, transform 0.08s ease-out',
+              width: isMobile ? '86%' : 420,
+              minHeight: isMobile ? 64 : 72,
+            }}
+            onMouseDown={() => setIsClicked(true)}
+            onMouseUp={() => setIsClicked(false)}
+            onTouchStart={() => setIsClicked(true)}
+            onTouchEnd={() => setIsClicked(false)}
+            onTouchCancel={() => setIsClicked(false)}
           >
-            {/* Real-time Swirling Red Vortex Core */}
+            {/* Liquid Vortex Canvas */}
             <LiquidVortexCanvas
               isHovered={isHovered}
               isClicked={isClicked}
-              isVisible={masterOpacity > 0.05}
-            />
-
-            {/* Bright Liquid Glass Perimeter Highlights */}
-            <span
-              aria-hidden="true"
+              isVisible={true}
               style={{
                 position: 'absolute',
-                inset: 2,
-                borderRadius: 9999,
-                border: '1.5px solid rgba(255, 255, 255, 0.45)',
-                boxShadow: 'inset 0 0 20px rgba(255, 255, 255, 0.15), inset 0 2px 6px rgba(255, 255, 255, 0.4)',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                borderRadius: 'inherit',
                 pointerEvents: 'none',
-                zIndex: 2,
+                zIndex: 0,
               }}
             />
 
-            {/* Centered CTA Content */}
+            {/* CTA Content — above the vortex */}
             <div
               style={{
                 position: 'relative',
-                zIndex: 5,
+                zIndex: 1,
                 display: 'flex',
+                flexDirection: 'column',
                 alignItems: 'center',
-                justifyContent: 'center',
-                gap: isMobile ? 18 : 'clamp(22px, 2.5vw, 40px)',
-                width: '100%',
+                gap: isMobile ? '4px' : '6px',
               }}
             >
-              {/* Metallic Chrome "APPLY NOW" */}
               <span
-                className="scene-06-chrome-text"
+                className="scene-06-cta-label"
                 style={{
-                  fontSize: isMobile
-                    ? 'clamp(28px, 7.2vw, 38px)'
-                    : 'clamp(40px, 3.8vw, 56px)',
+                  fontSize: isMobile ? '11px' : '12px',
+                  fontWeight: 700,
+                  letterSpacing: '0.18em',
+                  textTransform: 'uppercase',
+                  color: 'rgba(255, 255, 255, 0.65)',
+                  textShadow: '0 0 8px rgba(255, 20, 20, 0.35)',
                 }}
               >
-                APPLY NOW
+                HERO PORTAL
               </span>
-
-              {/* Circular Crimson Chevron Button */}
-              <div
+              <span
+                className="scene-06-cta-main"
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'center',
-                  width: isMobile ? 44 : 'clamp(48px, 4.6vw, 62px)',
-                  height: isMobile ? 44 : 'clamp(48px, 4.6vw, 62px)',
-                  borderRadius: '50%',
-                  background: 'rgba(25, 2, 2, 0.88)',
-                  border: '2.5px solid rgba(255, 55, 55, 0.95)',
-                  boxShadow: isHovered
-                    ? '0 0 24px rgba(255, 30, 30, 0.95), inset 0 0 10px rgba(255, 30, 30, 0.5)'
-                    : '0 0 14px rgba(225, 6, 0, 0.65), inset 0 0 6px rgba(225, 6, 0, 0.35)',
-                  transition: 'box-shadow 300ms ease, transform 300ms ease',
-                  transform: isHovered ? 'scale(1.08)' : 'scale(1)',
-                  flexShrink: 0,
+                  gap: isMobile ? '8px' : '10px',
+                  fontSize: isMobile ? 'clamp(18px, 4.2vw, 24px)' : 'clamp(22px, 2.2vw, 28px)',
+                  fontWeight: 900,
+                  letterSpacing: '-0.01em',
+                  color: '#ffffff',
+                  textShadow: '0 0 30px rgba(255, 20, 20, 0.45), 0 0 60px rgba(255, 10, 10, 0.22)',
+                  whiteSpace: 'nowrap',
                 }}
               >
-                <svg
-                  width={isMobile ? 19 : 24}
-                  height={isMobile ? 19 : 24}
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
+                APPLY NOW
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: isMobile ? '28px' : '32px',
+                    height: isMobile ? '28px' : '32px',
+                    borderRadius: '50%',
+                    background: 'linear-gradient(135deg, #ff1414 0%, #b80000 100%)',
+                    boxShadow: '0 0 20px rgba(255, 20, 20, 0.55), 0 0 40px rgba(255, 10, 10, 0.35)',
+                    flexShrink: 0,
+                    marginLeft: isMobile ? '4px' : '6px',
+                  }}
+                  aria-hidden="true"
                 >
-                  <path
-                    d="M 9,5 L 16,12 L 9,19"
-                    stroke="#ffffff"
-                    strokeWidth="3.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </div>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block', color: '#fff' }}>
+                    <path d="M5 12h14M12 5l7 7-7 7" />
+                  </svg>
+                </span>
+              </span>
             </div>
           </button>
-        </div>
 
-        {/* ========================================================
-            5. PLATFORM RIM BANNER: PLAY ✦ PARTY ✦ PEOPLE ✦ PROGRESS
-            ======================================================== */}
-        <div
-          style={{
-            marginTop: isMobile ? 4 : 8,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexWrap: 'nowrap',
-            gap: isMobile ? 5 : 'clamp(10px, 1.4vw, 22px)',
-            fontFamily: 'Arial, sans-serif',
-            fontSize: isMobile ? '9px' : 'clamp(9px, 0.82vw, 12px)',
-            fontWeight: 800,
-            letterSpacing: isMobile ? '0.14em' : '0.36em',
-            textTransform: 'uppercase',
-            color: '#a4a4a4',
-            textAlign: 'center',
-            maxWidth: '100%',
-          }}
-        >
-          <span>PLAY</span>
-          <span style={{ color: '#ff2020', fontSize: isMobile ? '8px' : '10px' }}>✦</span>
-          <span>PARTY</span>
-          <span style={{ color: '#ff2020', fontSize: isMobile ? '8px' : '10px' }}>✦</span>
-          <span>PEOPLE</span>
-          <span style={{ color: '#ff2020', fontSize: isMobile ? '8px' : '10px' }}>✦</span>
-          <span>PROGRESS</span>
+          {/* Platform Rim Inscription */}
+          <div
+            className="scene-06-rim"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: isMobile ? '10px' : '14px',
+              fontSize: isMobile ? '11px' : '12px',
+              fontWeight: 700,
+              letterSpacing: '0.08em',
+              textTransform: 'uppercase',
+              color: 'rgba(255, 255, 255, 0.55)',
+              textShadow: '0 0 10px rgba(255, 20, 20, 0.25)',
+              padding: '6px 0 2px',
+            }}
+          >
+            <span>PLAY</span>
+            <span style={{ opacity: 0.5 }}>✦</span>
+            <span>PARTY</span>
+            <span style={{ opacity: 0.5 }}>✦</span>
+            <span>PEOPLE</span>
+            <span style={{ opacity: 0.5 }}>✦</span>
+            <span>PROGRESS</span>
+          </div>
         </div>
       </div>
     </div>
