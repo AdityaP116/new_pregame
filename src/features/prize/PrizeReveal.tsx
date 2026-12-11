@@ -1,0 +1,64 @@
+import { Text, useTexture } from '@react-three/drei';
+import { useFrame } from '@react-three/fiber';
+import { useEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { useExperienceStore } from '../../store/useExperienceStore';
+import { useDeviceClass } from '../../hooks/useDeviceClass';
+
+const TRANSITION_START = 0.75; const TRANSITION_END = 1.0;
+function getRevealProgress(progress: number) { return THREE.MathUtils.smoothstep(progress, TRANSITION_START, TRANSITION_END); }
+
+function GrandPrizeArtwork({ texture, opacity, isMobile }: { texture: THREE.Texture; opacity: number; isMobile?: boolean }) {
+  const width = isMobile ? 3.40 : 6.15; const height = width * 0.35;
+  return <mesh renderOrder={31}><planeGeometry args={[width, height]} /><meshBasicMaterial map={texture} color="#ffffff" transparent opacity={opacity} depthTest={false} depthWrite={false} toneMapped={false} side={THREE.FrontSide} /></mesh>;
+}
+
+function PremiumHeadline() {
+  const faceMaterial = useRef<THREE.MeshPhysicalMaterial>(null);
+  const highlightMaterial = useRef<THREE.MeshBasicMaterial>(null);
+  useFrame((state) => {
+    const time = state.clock.getElapsedTime();
+    if (faceMaterial.current) { faceMaterial.current.roughness = 0.18 + Math.sin(time * 0.42) * 0.018; faceMaterial.current.clearcoat = 0.82 + Math.sin(time * 0.30) * 0.025; faceMaterial.current.emissiveIntensity = 0.10 + Math.sin(time * 0.55) * 0.018; }
+    if (highlightMaterial.current) { highlightMaterial.current.opacity = 0.045 + Math.sin(time * 0.7) * 0.012; }
+  });
+  return null;
+}
+
+export function preloadPrizeAssets(isMobile = false) {
+  if (typeof window === 'undefined') return;
+  const path = isMobile ? '/assets/brand/grand-prize-transparent-mobile.webp' : '/assets/brand/grand-prize-transparent.webp';
+  try { useTexture.preload(path); useTexture.preload('/assets/brand/grand-prize-text.webp'); } catch {}
+}
+
+export function PrizeReveal() {
+  const deviceClass = useDeviceClass(); const isMobile = deviceClass === 'mobile';
+  const root = useRef<THREE.Group>(null); const prize = useRef<THREE.Group>(null); const headline = useRef<THREE.Group>(null); const subline = useRef<THREE.Group>(null); const smoothedProgress = useRef(0);
+  const wasRendered = useRef(true);
+  const isActive = useRef((() => { const state = useExperienceStore.getState(); const idx = state.activeSceneIndex; const p2 = state.sceneProgresses[2] ?? 0; return idx <= 1 || (idx === 2 && p2 < 0.35); })());
+  useEffect(() => useExperienceStore.subscribe((state) => { const idx = state.activeSceneIndex; const p2 = state.sceneProgresses[2] ?? 0; isActive.current = idx <= 1 || (idx === 2 && p2 < 0.35); }), []);
+  const prizeTexturePath = isMobile ? '/assets/brand/grand-prize-transparent-mobile.webp' : '/assets/brand/grand-prize-transparent.webp';
+  const grandPrizeTexture = useTexture(prizeTexturePath); grandPrizeTexture.colorSpace = THREE.SRGBColorSpace; grandPrizeTexture.anisotropy = 8; grandPrizeTexture.generateMipmaps = true; grandPrizeTexture.minFilter = THREE.LinearMipmapLinearFilter; grandPrizeTexture.magFilter = THREE.LinearFilter;
+  const grandPrizeTextTexture = useTexture('/assets/brand/grand-prize-text.webp'); grandPrizeTextTexture.colorSpace = THREE.SRGBColorSpace; grandPrizeTextTexture.anisotropy = 8; grandPrizeTextTexture.generateMipmaps = true; grandPrizeTextTexture.minFilter = THREE.LinearMipmapLinearFilter; grandPrizeTextTexture.magFilter = THREE.LinearFilter;
+
+  useFrame((_, delta) => {
+    if (!root.current) return;
+    if (!isActive.current) { if (root.current.visible) root.current.visible = false; wasRendered.current = false; return; }
+    if (!root.current.visible) root.current.visible = true;
+    const { scrollProgress } = useExperienceStore.getState();
+    const dt = wasRendered.current ? delta : 100; wasRendered.current = true;
+    smoothedProgress.current = THREE.MathUtils.damp(smoothedProgress.current, THREE.MathUtils.clamp(scrollProgress, 0, 1), 18.0, dt);
+    const settleProgress = THREE.MathUtils.smoothstep(smoothedProgress.current, 0.65, 1.0);
+    if (prize.current) { prize.current.scale.setScalar(THREE.MathUtils.lerp(0.94, 1.0, settleProgress)); prize.current.position.set(0, THREE.MathUtils.lerp(0.30, 0.10, settleProgress), THREE.MathUtils.lerp(-0.35, 0, settleProgress)); prize.current.rotation.y = THREE.MathUtils.lerp(-0.02, 0, settleProgress); }
+    if (headline.current) { headline.current.position.y = THREE.MathUtils.lerp(0.90, 1.02, settleProgress); }
+    if (subline.current) { const startSublineY = isMobile ? -0.84 : -1.02; const targetSublineY = isMobile ? -0.72 : -0.88; subline.current.position.y = THREE.MathUtils.lerp(startSublineY, targetSublineY, settleProgress); }
+    const p3 = useExperienceStore.getState().sceneProgresses[2] ?? 0; const exitProgress = THREE.MathUtils.smoothstep(p3, 0.0, 0.28);
+    if (root.current) root.current.position.y = -6.8 + exitProgress * 7.2;
+  });
+
+  return (
+    <group ref={root} position={[0, -6.8, 0]} renderOrder={30}>
+      <group ref={prize} position={[0, 0.10, 0]}><GrandPrizeArtwork texture={grandPrizeTexture} opacity={1} isMobile={isMobile} /></group>
+      <group ref={subline} position={[0, isMobile ? -0.72 : -0.88, 0]}><mesh renderOrder={32}><planeGeometry args={[isMobile ? 2.15 : 2.95, (isMobile ? 2.15 : 2.95) * (682 / 2048)]} /><meshBasicMaterial map={grandPrizeTextTexture} color="#ffffff" transparent opacity={1} depthWrite={false} depthTest={false} toneMapped={false} side={THREE.DoubleSide} /></mesh></group>
+    </group>
+  );
+}
